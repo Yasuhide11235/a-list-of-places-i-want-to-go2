@@ -129,6 +129,10 @@ export default function App() {
     listId: "want",
   });
 
+  const [editingMemoId, setEditingMemoId] = useState(null);
+  const [memoDraft, setMemoDraft] = useState("");
+  const [savingMemoId, setSavingMemoId] = useState(null);
+
   const [draggedPlaceId, setDraggedPlaceId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -266,6 +270,35 @@ export default function App() {
     setPlaceForm((prev) => ({ ...prev, name: "", memo: "", mapUrl: "" }));
   };
 
+  const handleStartEditMemo = (place) => {
+    setEditingMemoId(place.id);
+    setMemoDraft(place.memo || "");
+    setErrorMsg("");
+  };
+
+  const handleCancelEditMemo = () => {
+    setEditingMemoId(null);
+    setMemoDraft("");
+  };
+
+  const handleSaveMemo = async (placeId) => {
+    if (!user) return;
+    setSavingMemoId(placeId);
+    setErrorMsg("");
+    try {
+      await updateDoc(doc(db, "users", user.uid, "places", placeId), {
+        memo: memoDraft.trim(),
+        updatedAt: Date.now(),
+      });
+      setEditingMemoId(null);
+      setMemoDraft("");
+    } catch (e) {
+      setErrorMsg(e.message);
+    } finally {
+      setSavingMemoId(null);
+    }
+  };
+
   const handleMovePlace = async (placeId, targetListId) => {
     if (!user) return;
     await updateDoc(doc(db, "users", user.uid, "places", placeId), {
@@ -275,6 +308,10 @@ export default function App() {
 
   const handleDeletePlace = async (placeId) => {
     if (!user) return;
+    if (editingMemoId === placeId) {
+      setEditingMemoId(null);
+      setMemoDraft("");
+    }
     await deleteDoc(doc(db, "users", user.uid, "places", placeId));
   };
 
@@ -368,6 +405,8 @@ export default function App() {
   }
 
   const renderPlaceCard = (place) => {
+    const isEditingMemo = editingMemoId === place.id;
+    const isSavingMemo = savingMemoId === place.id;
     const statusLabel =
       place.status === "arrived"
         ? "到着済"
@@ -378,7 +417,7 @@ export default function App() {
     return (
       <div
         key={place.id}
-        draggable
+        draggable={!isEditingMemo}
         onDragStart={() => setDraggedPlaceId(place.id)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={() => handleDropOnPlace(place)}
@@ -415,9 +454,63 @@ export default function App() {
           )}
         </div>
 
-        {place.memo && <p style={{ margin: "6px 0", color: "#444" }}>{place.memo}</p>}
+        <div style={{ marginTop: 8 }}>
+          {isEditingMemo ? (
+            <div>
+              <textarea
+                value={memoDraft}
+                onChange={(e) => setMemoDraft(e.target.value)}
+                rows={3}
+                placeholder="営業時間、おすすめメニュー、注意点など..."
+                autoFocus
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: 8,
+                  borderRadius: 6,
+                  border: "1px solid #94a3b8",
+                  fontFamily: "inherit",
+                  fontSize: 14,
+                }}
+              />
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 6 }}>
+                <button
+                  type="button"
+                  onClick={handleCancelEditMemo}
+                  disabled={isSavingMemo}
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSaveMemo(place.id)}
+                  disabled={isSavingMemo}
+                >
+                  {isSavingMemo ? "保存中..." : "メモを保存"}
+                </button>
+              </div>
+            </div>
+          ) : place.memo ? (
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+              <p style={{ margin: 0, color: "#444", whiteSpace: "pre-wrap", flex: 1 }}>
+                {place.memo}
+              </p>
+              <button type="button" onClick={() => handleStartEditMemo(place)}>
+                メモ編集
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleStartEditMemo(place)}
+              style={{ fontSize: 13, color: "#475569" }}
+            >
+              ＋ メモを追加
+            </button>
+          )}
+        </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
           <button onClick={() => handleStatusClick(place)} disabled={place.status === "visited"}>
             {statusLabel}
           </button>
